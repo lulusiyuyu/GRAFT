@@ -329,7 +329,7 @@ class GRAFT(SequentialRecommender):
         dp = config["data_path"]          # RecBole has already joined data_path and dataset
         if dp and os.path.isdir(dp):
             return dp
-        return os.path.join(config["data_path"] or ".", config["dataset"])
+        return os.path.join(config["data_path"] or ".", config["dataset"] or "")
 
     def _load_features(self, config, dataset):
         fdir = self._feature_dir(config, dataset)
