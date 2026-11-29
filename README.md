@@ -9,3 +9,5 @@ The code will be available here when the project is released.
 ## Architecture
 
 [![GRAFT architecture with content-graph supervision, a shared Transformer backbone, and behavior-graph supervision](assets/graft-architecture.png)](assets/graft-architecture.png)
+
+[Download Fig. 3 (PDF)](assets/graft-architecture.pdf)
