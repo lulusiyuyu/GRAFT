@@ -1,0 +1,44 @@
+# NARM on MicroLens (Table 3).
+# Values = the effective RecBole configuration printed in the training logs of the paper runs
+# (seeds 42, 43, 44; identical across seeds except the seed).
+# Run:  python -m baselines.run_recbole --config configs/baselines/narm_microlens.yaml --seed <s>
+model: NARM
+dataset: microlens100k
+benchmark_filename: [train, valid, test]
+USER_ID_FIELD: user_id
+ITEM_ID_FIELD: item_id
+TIME_FIELD: timestamp
+load_col:
+  inter: [user_id, item_id_list, item_id, timestamp]
+alias_of_item_id: [item_id_list]
+MAX_ITEM_LIST_LENGTH: 50
+user_inter_num_interval: '[0,inf)'
+item_inter_num_interval: '[0,inf)'
+val_interval: null
+unused_col: null
+eval_args: {order: TO, mode: full, split: null, group_by: null}
+metrics: [Recall, NDCG, MRR]
+topk: [5, 10, 20, 50]
+valid_metric: NDCG@10
+eval_batch_size: 1024
+metric_decimal_place: 4
+train_neg_sample_args: null
+loss_type: CE
+learner: adam
+learning_rate: 0.001
+train_batch_size: 1024
+epochs: 80
+stopping_step: 10
+hidden_size: 64
+reproducibility: true
+# model keys not set by the run's config files (RecBole / model defaults at run time):
+eval_step: 1
+clip_grad_norm: null
+weight_decay: 0.0
+enable_amp: false
+enable_scaler: false
+transform: null
+embedding_size: 64
+n_layers: 1
+dropout_probs: [0.25, 0.5]
+seed: 42

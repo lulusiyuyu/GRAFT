@@ -1,0 +1,53 @@
+{
+  "recbole/model/sequential_recommender/wearec.py": {
+    "before": "44225dd9b00a991e115b5076a8367edf24b0f40aaf042433f1d84c83669d4e36",
+    "after": "0901a0cbc1bd8657aa003ee76fd8de93eb833868f90de177d32aad2154355986",
+    "edits": [
+      [
+        78,
+        79,
+        [
+          "        detail = detail * self.complex_weight[:, :, :detail.size(2), :]\n"
+        ]
+      ],
+      [
+        105,
+        105,
+        [
+          "        runtime_bins = F_fft.size(2)\n"
+        ]
+      ],
+      [
+        110,
+        112,
+        [
+          "            adaptive_scale = adapt_params[:, :, :runtime_bins, 0:1]\n",
+          "            adaptive_bias  = adapt_params[:, :, :runtime_bins, 1:2]\n"
+        ]
+      ],
+      [
+        113,
+        115,
+        [
+          "            adaptive_scale = torch.zeros(batch, self.num_heads, runtime_bins, 1, device=input_tensor.device)\n",
+          "            adaptive_bias  = torch.zeros(batch, self.num_heads, runtime_bins, 1, device=input_tensor.device)\n"
+        ]
+      ],
+      [
+        116,
+        118,
+        [
+          "        effective_filter = self.base_filter[:, :runtime_bins, :] * (1 + adaptive_scale)\n",
+          "        effective_bias   = self.base_bias[:, :runtime_bins, :] + adaptive_bias\n"
+        ]
+      ],
+      [
+        121,
+        122,
+        [
+          "        x_fft = torch.fft.irfft(F_fft_mod, dim=2, n=seq_len, norm='ortho')\n"
+        ]
+      ]
+    ]
+  }
+}

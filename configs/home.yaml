@@ -1,0 +1,12 @@
+# Home (Amazon-2014): row "Home" of Table tab:hparams.
+include: base.yaml
+dataset: home2014
+succ_weight: 0.2
+succ_temp: 1.0            # unsharpened
+succ_k: 5
+label_smooth_eps: 0.2
+anchor_alpha: 1.0
+attract_weight: 1.0
+focal_gamma: 5
+hidden_dropout_prob: 0.5
+learning_rate: 0.0005

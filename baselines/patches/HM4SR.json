@@ -1,0 +1,78 @@
+{
+  "recbole/config/configurator.py": {
+    "before": "fa9bc256b8bed0c364ab5a9939465f905695d194cdf1c195beb195b47f392618",
+    "after": "6655d67ca310bfa670f51734ded9a79fbb6b7bd7d7583e3698235f96c9f1285b",
+    "edits": [
+      [
+        627,
+        635,
+        [
+          "        # numpy>=2 removed these aliases; map to the surviving dtypes.\n",
+          "        np.bool = getattr(np, \"bool_\", bool)\n",
+          "        np.int = getattr(np, \"int_\", int)\n",
+          "        np.float = getattr(np, \"float64\", float)\n",
+          "        np.complex = getattr(np, \"complex128\", complex)\n",
+          "        np.object = getattr(np, \"object_\", object)\n",
+          "        np.str = getattr(np, \"str_\", str)\n",
+          "        np.long = getattr(np, \"int_\", int)\n",
+          "        np.unicode = getattr(np, \"str_\", str)\n"
+        ]
+      ]
+    ]
+  },
+  "recbole_model/HM4SR.py": {
+    "before": "b6c90e743f99c35c06231791e406a73cabb489e789a43897b34551ec636153c5",
+    "after": "7decaa47ed7a543d6fadb3752995cafd4f2cdd8d72dda1103c81c7353a8e1458",
+    "edits": [
+      [
+        50,
+        53,
+        [
+          "        # 增加模态映射 (plm_size = modality feature dim; 768 for HM4SR's own extractor,\n",
+          "        # 256 when fed the shared 256-d Qwen3-VL-Embedding-8B content table used by every model\n",
+          "        self._plm_size = config[\"plm_size\"] if config[\"plm_size\"] is not None else 768\n",
+          "        self.txt_projection = nn.Linear(self._plm_size, self.hidden_size)\n",
+          "        self.img_projection = nn.Linear(self._plm_size, self.hidden_size)\n"
+        ]
+      ]
+    ]
+  },
+  "run_hm4sr.py": {
+    "before": "1d9b494b988e833af62ae62ab6ee32497f237b3d7ede1576db919d2046601095",
+    "after": "cb627568051f43895ef20f974c2f1afbd74f5e0bdb192cf392d2a21847a4e4c0",
+    "edits": [
+      [
+        84,
+        85,
+        [
+          "    dataset = sys.argv[1] if len(sys.argv) > 1 else 'Games'\n",
+          "    data_cfg = sys.argv[2] if len(sys.argv) > 2 else './config/data.yaml'\n"
+        ]
+      ],
+      [
+        86,
+        87,
+        [
+          "                config_file_list=[data_cfg, f'./config/{dataset}.yaml'])"
+        ]
+      ]
+    ]
+  },
+  "recbole/properties/quick_start_config/sequential.yaml": {
+    "before": null,
+    "after": "9f00b6ddbd6d0bd1c85f9a943680b2d8d0e1d56717a73788fa43cc6c4fb5cd22",
+    "edits": [
+      [
+        0,
+        0,
+        [
+          "eval_args:\n",
+          "  split: {'LS': 'valid_and_test'}\n",
+          "  order: TO\n",
+          "  mode: full\n",
+          "repeatable: True\n"
+        ]
+      ]
+    ]
+  }
+}

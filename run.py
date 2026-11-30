@@ -84,12 +84,12 @@ def register(model_name):
         module, attr = target.split(":")
         try:
             fn = getattr(importlib.import_module(module), attr)
-        except ImportError as e:
+            fn()
+        except (ImportError, FileNotFoundError) as e:
             raise SystemExit(
                 f"{model_name} is a third-party baseline whose code is not bundled. "
-                f"Run baselines/fetch.sh first (import of {module} failed: {e})."
+                f"Run baselines/fetch.sh first ({e})."
             ) from e
-        fn()
     return False
 
 

@@ -1,0 +1,62 @@
+{
+  "data/dataset.py": {
+    "before": "6eedd497fff5829a13c82499a2898302bc0521e5288427f63eb2efe84e0cb56f",
+    "after": "c679fbc7419dd79f0217ab531259dbe011706f26af9b0759a659bd51c471acc8",
+    "edits": [
+      [
+        17,
+        18,
+        [
+          "        base = self.config['feature_dir'] or self.config['data_path']\n",
+          "        feat_path = osp.join(base, f'{self.dataset_name}.{self.plm_suffix}')\n"
+        ]
+      ]
+    ]
+  },
+  "tedrec.py": {
+    "before": "6bb18b5af1c5de3e5595282331f85b80344457dc6d350fa88e307169eaffa58d",
+    "after": "a248b27581ee4f6c5e09352ea72be97d0852fb6b710ba73104a77487a8e59d49",
+    "edits": [
+      [
+        27,
+        28,
+        [
+          "        # RecBole benchmark files pad the history to the longest list in the data (e.g. 49),\n",
+          "        # which can be shorter than MAX_ITEM_LIST_LENGTH (50); slice the per-position bias\n",
+          "        # to the runtime length (a no-op when the lengths agree).\n",
+          "        L = x.size(1)\n",
+          "        bias = self.bias[:, :L, :]\n",
+          "        return self.lin(self.dropout(x) - bias)\n"
+        ]
+      ],
+      [
+        94,
+        95,
+        [
+          "        # Same runtime-length fix: rfft yields L//2+1 bins for the runtime length L, while\n",
+          "        # complex_weight is sized for max_seq_length (a no-op slice when they agree).\n",
+          "        n_bins = item_fft.size(1)\n",
+          "        complext_weight = torch.view_as_complex(self.complex_weight[:, :n_bins])\n"
+        ]
+      ],
+      [
+        136,
+        136,
+        [
+          "    def predict(self, interaction):\n",
+          "        # SASRec.predict calls a 2-argument forward; TedRec's forward takes the text\n",
+          "        # embeddings too. Only used by RecBole's FLOPs count / sampled evaluation.\n",
+          "        item_seq = interaction[self.ITEM_SEQ]\n",
+          "        item_seq_len = interaction[self.ITEM_SEQ_LEN]\n",
+          "        test_item = interaction[self.ITEM_ID]\n",
+          "        item_emb_list = self.moe_adaptor(self.plm_embedding(item_seq))\n",
+          "        seq_output = self.forward(item_seq, item_emb_list, item_seq_len)\n",
+          "        test_item_emb = self.item_embedding(test_item)\n",
+          "        scores = (F.normalize(seq_output, dim=-1) * F.normalize(test_item_emb, dim=-1)).sum(dim=-1)\n",
+          "        return scores\n",
+          "\n"
+        ]
+      ]
+    ]
+  }
+}

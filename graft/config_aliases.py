@@ -13,7 +13,7 @@ time_moe_experts          moe_experts                    experts of the time-gat
 succ_weight               dsucc_eps                      lambda_succ (Eq. 21)
 succ_temp                 dsucc_temp                     T (Eq. 18)
 succ_k                    dsucc_k                        k, successor support (Eq. 18)
-succ_gate_c               dsucc_gate_c                   coldness gate on L_succ (App. "dsuccgate"); 0 = ungated
+succ_gate_c               dsucc_gate_c                   optional coldness gate on L_succ; 0 = ungated (all runs)
 label_smooth_eps          gls_eps                        epsilon, donated label mass (Eq. 13)
 label_smooth_k            gls_k                          m, content neighbours (Eqs. 11, 13)
 gate_c                    (gls_gate_c == vtr_gate_c)     c of the coldness gate (Eq. 10)
@@ -127,10 +127,6 @@ PUBLIC_DEFAULTS = {
     "anchor_alpha": 0.0,
     "anchor_channel": 2,
     "placement_control_weight": 0.0,
-    "future_predict_weight": 0.0,
-    "future_content_weight": 0.0,
-    "future_horizons": 2,
-    "future_alignment_threshold": 0.0,
     "heldout_mask_file": None,
     "serving_mode": False,
     "serving_feature_mode": "raw",
@@ -147,10 +143,12 @@ FIXED_KEYS = {
     "vlm_video_weight": 1.0,
     "vlm_dynamic_gate": False,
     "pop_score_alpha": 0.0,
-    "history_readout": "last",      # see legacy/README.md
+    "history_readout": "last",      # fixed setting
     "history_readout_reliability_complement": False,
     "unified_evidence_weight": 0.0,
     "vtr_reliability_mode": "none",
+    "future_predict_weight": 0.0,   # future-ID auxiliary is disabled
+    "future_content_weight": 0.0,
     "loss_type": "CE",
 }
 
@@ -174,6 +172,8 @@ IGNORED_KEYS = {
     "vtr_agreement_center": "vtr_reliability branch removed",
     "vtr_agreement_sharpness": "vtr_reliability branch removed",
     "vtr_item_reliability_floor": "vtr_reliability branch removed",
+    "future_horizons": "future-ID auxiliary removed",
+    "future_alignment_threshold": "future-ID auxiliary removed",
 }
 
 _ANCHOR_OLD = ("anchor_init", "anchor_init_alpha")
@@ -242,7 +242,7 @@ def canonicalize(config, warn=True):
             if not _is_neutral(key, value):
                 raise ConfigAliasError(
                     f"'{key}={value!r}' selects a research branch that is not part of the release "
-                    f"(only {FIXED_KEYS[key]!r} is supported; see legacy/README.md)"
+                    f"(only {FIXED_KEYS[key]!r} is supported)"
                 )
         elif key in IGNORED_KEYS:
             if value is not None:
@@ -304,7 +304,7 @@ _INVERSE = {
 
 
 def to_research_keys(config):
-    """Inverse map: a release config -> the keys read by the research code (``original/graft.py``)."""
+    """Inverse map: a release config -> the keys read by the research implementation."""
     canon = canonicalize(config, warn=False)
     out = {}
     gate_c = canon.pop("gate_c", None)

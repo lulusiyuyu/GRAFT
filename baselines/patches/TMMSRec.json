@@ -1,0 +1,23 @@
+{
+  "model.py": {
+    "before": "111d6be3d6d2751974376e934b9db6da2acaedd8170a8f83e3917f9630cc3ee6",
+    "after": "6ff2a4f8f2fe9203746643ccd576b1e4a822c6bf2895f971f7562de888cdb11a",
+    "edits": [
+      [
+        101,
+        103,
+        [
+          "        timeline_mask = item_seqs == 0\n",
+          "        seqs = seqs * ~timeline_mask.unsqueeze(-1) # broadcast in last dim\n"
+        ]
+      ],
+      [
+        117,
+        118,
+        [
+          "            seqs = seqs *  ~timeline_mask.unsqueeze(-1)\n"
+        ]
+      ]
+    ]
+  }
+}

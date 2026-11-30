@@ -1,0 +1,23 @@
+{
+  "modules/transformer/attention_padding_mask.py": {
+    "before": "ef98ba9b2851cf272739adbb821b936ca72bb03ea119cf26892a28b283eb0e9b",
+    "after": "91a19c9adba97b0ab849b6b65dae16280b77737b9396bded1a7cdd6f1f8c55f2",
+    "edits": [
+      [
+        89,
+        103,
+        [
+          "        if padding_mask is None:\n",
+          "            padding_mask = torch.ones((B, L_q), dtype=torch.bool, device=x.device)\n",
+          "        if kv_padding_mask is None:\n",
+          "            kv_padding_mask = torch.ones((B, L_kv), dtype=torch.bool, device=x.device)\n",
+          "        attn_mask = padding_mask[:, None, :, None] & kv_padding_mask[:, None, None, :]\n",
+          "        if is_causal:\n",
+          "            causal = torch.ones((L_q, L_kv), dtype=torch.bool, device=x.device).tril()\n",
+          "            attn_mask = attn_mask & causal[None, None, :, :]\n",
+          "        context_vec = self.attend(queries, keys, values, attn_mask=attn_mask, is_causal=False)\n"
+        ]
+      ]
+    ]
+  }
+}

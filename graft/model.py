@@ -3,7 +3,7 @@
 
 Equation numbers refer to Section 4 (Method) of the paper.
 
-Backbone (Section 4.2)
+Backbone (Section 4.3)
     Eq. 2   phi(v) = P_t v_t + P_im v_im + P_mm v_mm            ``_vlm_item_matrix``, ``_stream_vlm``
     Eq. 3   x = LN(z + MLP(z)), z = e + o                       ``_proc_stream`` (+ input dropout)
     Eq. 4   pre-norm causal Transformer blocks, final LN        ``_CausalAttnBlock``, ``_TransformerBackbone``
@@ -11,15 +11,15 @@ Backbone (Section 4.2)
     Eqs. 6-7 time-gated two-expert FFN                          ``_TimeGatedMoEFFN``
     Eq. 8   s = h_id . E_id + h_vlm . phi(v)                    ``_two_stream_scores``
     Eq. 9   focal cross-entropy on the ground-truth term        ``calculate_loss``
-Coldness gate (Section 4.3)
+Coldness gate (Section 4.4)
     Eq. 10  centred log(1 + f), g = sigmoid(-c * pi)            ``_compute_item_logpop`` (+ gates in the losses)
-Content graph (Section 4.4); the graph of Eq. 11 is built offline
+Content graph (Section 4.5); the graph of Eq. 11 is built offline
     Eq. 12  anchor initialization                               ``_apply_anchor_init``
     Eqs. 13-14 coldness-gated label smoothing                   ``calculate_loss``
     Eq. 15  asymmetric contrastive attraction                   ``_attraction_loss``
-Behavior graph (Section 4.5); the counts of Eq. 17 are built offline
+Behavior graph (Section 4.6); the counts of Eq. 17 are built offline
     Eqs. 18-19 successor distillation                           ``calculate_loss``
-Objective and inference (Section 4.6)
+Objective and inference (Section 4.7)
     Eq. 21  L = L_ce + lambda_succ L_succ + lambda_attr L_attr  ``calculate_loss``
     Alg. 1  export without graphs, Phi precomputed              ``serving_mode`` / ``serving_feature_mode``
 
@@ -307,7 +307,7 @@ class GRAFT(SequentialRecommender):
 
     def _reenforce_moe_noop_init(self):
         """``apply(_init_weights)`` re-randomizes the experts and the gate; restore identical
-        experts and a zero gate so the MoE FFN equals one FFN at step 0 (Section 4.2)."""
+        experts and a zero gate so the MoE FFN equals one FFN at step 0 (Section 4.3)."""
         for blk in self.trm_encoder.blocks:
             ff = getattr(blk, "ff", None)
             if isinstance(ff, _TimeGatedMoEFFN):

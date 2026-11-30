@@ -1,0 +1,15 @@
+# ATHWE (lulusiyuyu/ATHWE @63e747e) on Home -- the Table 3 row (seeds 42, 43, 44).
+# Arguments of baselines/adapters/athwe/run_athwe.py. The model hyperparameters are the
+# official ones, read unchanged from the checkout's config/data.yaml and
+# config/Home_and_Kitchen.yaml (the only dataset config upstream ships): 2 layers, 2 heads,
+# dropout 0.5, lr 1e-3, 8 routed experts top-6 + 1 shared, time_scale 1.5e7, 100 K-medoids
+# clusters, wavelet J=4, diversity_weight 0.9. The only change is the epoch cap (official 20,
+# far from converged): 200 epochs with the official validation patience of 30.
+dataset: home
+official_configs: [config/data.yaml, config/Home_and_Kitchen.yaml]
+epochs: 200
+stopping_step: 30
+train_batch_size: 1024
+eval_batch_size: 1024
+hidden_size: 64
+topc: 100

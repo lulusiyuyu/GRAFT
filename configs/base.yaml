@@ -1,0 +1,74 @@
+# Settings shared by every GRAFT model in the paper (Appendix A, first paragraph). A dataset file
+# (beauty.yaml, ...) includes this file and adds its row of Table tab:hparams. Values are the ones
+# stored in the seed-42 main-table checkpoints. Keys use the paper names (graft/config_aliases.py).
+
+# ---------- data: pre-split benchmark files <dataset>.{train,valid,test}.inter ----------
+benchmark_filename: [train, valid, test]
+USER_ID_FIELD: user_id
+ITEM_ID_FIELD: item_id
+TIME_FIELD: timestamp
+load_col:
+  inter: [user_id, item_id_list, interval_list, item_id, timestamp]
+alias_of_item_id: [item_id_list]          # the history shares the item vocabulary
+MAX_ITEM_LIST_LENGTH: 50
+INTERVAL_SEQ_FIELD: interval_list         # per-position time-gap bucket b (Eq. 5), 0 at the window start
+user_inter_num_interval: "[5, inf)"       # files are already 5-core; nothing is re-filtered
+item_inter_num_interval: "[5, inf)"
+val_interval: ~
+unused_col: ~
+# The frozen content table and both graphs are read from the dataset directory
+# (content_emb.npy or vlm_emb_recbole.npy, ...); set feature_dir to read them elsewhere.
+
+# ---------- evaluation: full-catalogue ranking, leave-one-out ----------
+eval_args:
+  order: TO
+  mode: full
+  split: ~
+  group_by: ~
+metrics: [Recall, NDCG, MRR]
+topk: [5, 10, 20, 50]
+valid_metric: NDCG@10
+eval_batch_size: 4096
+metric_decimal_place: 4
+
+# ---------- training ----------
+loss_type: CE
+train_neg_sample_args: ~                  # full softmax over the catalogue
+epochs: 80                                # also the length of the cosine schedule
+train_batch_size: 1024
+weight_decay: 0.0
+stopping_step: 10                         # early stopping on validation NDCG@10
+learner: adamw
+clip_grad_norm:
+  max_norm: 5.0
+  norm_type: 2
+enable_amp: true                          # bf16 autocast (graft/trainer.py)
+enable_scaler: false
+warmup_steps: 1000                        # linear warm-up, then cosine decay to 0
+seed: 42
+reproducibility: true
+show_progress: false
+
+# ---------- backbone (Section 4.3) ----------
+hidden_size: 64                           # d
+n_layers: 3
+n_heads: 4
+inner_size: 256                           # FFN width 4d
+initializer_range: 0.02
+d_vlm: 256                                # width of each frozen content channel
+two_stream: true                          # ID + content stream (Eq. 8)
+time_moe_experts: 2                       # time-gated MoE FFN (Eqs. 5-7); 1 = plain FFN
+time_gate_dim: 64
+time_n_buckets: 64
+# hidden_dropout_prob (dataset files) is used in the FFN, as the attention dropout, and in the
+# input layer; emb_dropout overrides the input-layer value (Games only).
+
+# ---------- graph supervision: shared constants ----------
+gate_c: 2.0                               # c of the coldness gate (Eq. 10)
+label_smooth_k: 3                         # m (Eq. 13)
+attract_temp: 0.2                         # tau (Eq. 15)
+attract_num_neg: 64                       # R (Eq. 15)
+attract_stop_grad: true                   # asymmetric pull (Eq. 15)
+attract_gated: true
+anchor_channel: 2                         # fused channel (Eq. 12)
+succ_gate_c: 0.0                          # successor distillation is ungated

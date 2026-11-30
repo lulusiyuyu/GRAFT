@@ -1,0 +1,21 @@
+# TMMSRec (TOIS'26) on games2014: the Table 3 row.
+# Upstream: wangpp0602/TMMSRec @f75f18f (official model re-expressed in the adapter; see its README).
+# Runner:   python -m baselines.adapters.time_atomic.build --datasets games
+#           python -m baselines.adapters.tmmsrec.run_tmmsrec --config <this file> --seed <s>
+# Values are those of the paper's runs (identical for seeds 42-44; read from the result JSONs).
+# Expected test, mean over seeds 42 43 44: R@10 0.1281  N@10 0.0602  M@10 0.0396
+dataset: games
+seeds: "42 43 44"
+hidden: 64                 # official 768 (tied to its 768-d features); 256->64 linear maps added
+batch_size: 1024           # official 30
+lr: 0.001
+gamma: 1.0                 # ExponentialLR per epoch; official 0.9, validation chose 1.0 (Beauty, seed 42)
+num_blocks: 2
+num_heads: 1
+dropout: 0.2
+maxlen: 50
+patience: 20
+max_epochs: 400
+eval_bs: 1024
+loss: ce                   # full-catalogue softmax CE; validation chose it over BCE + 1 negative on every dataset
+tag: lossCE_g1.0

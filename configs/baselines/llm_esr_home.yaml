@@ -1,0 +1,24 @@
+# LLM-ESR (NeurIPS'24, SASRec backbone) on home2014: the Table 3 row.
+# Upstream: Applied-Machine-Learning-Lab/LLM-ESR @e5dc388 + patches/llm_esr.patch.
+# Runner:   python -m baselines.adapters.llm_esr.prepare_data   --config <this file>
+#           python -m baselines.adapters.llm_esr.run_llmesr     --config <this file> --seed <s>
+# Values are those of the paper's runs (identical for all seeds 42-44; read from the result JSONs).
+# Expected test, mean over seeds 42 43 44: R@10 0.0263  N@10 0.0135  M@10 0.0097
+# Not set here = upstream main.py default (2 layers, 1 head, dropout 0.5, 10 similar users, ...).
+dataset: home
+seeds: "42 43 44"
+hidden_size: 64
+max_len: 50
+train_batch_size: 1024
+lr: 0.001
+num_train_epochs: 200      # cap; validation NDCG@10 early stopping decides
+patience: 20
+num_workers: 8
+freeze: true               # frozen LLM (text) embedding
+use_cross_att: true
+user_sim_func: kd
+alpha: 0.1
+causal: true               # causal-mask fix (the release leaks the next item)
+ce_loss: true              # full-catalogue softmax CE; validation chose it over BCE + 1 negative
+sim_k: 100
+pca_dim: 64

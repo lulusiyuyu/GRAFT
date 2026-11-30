@@ -1,0 +1,17 @@
+# MCD4SR on home2014: the Table 3 row (aligned features, unmasked evaluation).
+# Upstream: Emy-cv/MCD4SR @28b380e7, unchanged; wrapper in baselines/adapters/mcd4sr.
+# Runner:   python -m baselines.adapters.mcd4sr.prepare_features --config <this file>
+#           python -m baselines.adapters.mcd4sr.train            --config <this file> --seed <s>
+#           python -m baselines.adapters.mcd4sr.evaluate         --config <this file> --seed <s>   # ranks, both evaluations
+# Values are those of the paper's runs (identical for seeds 42-44; result JSONs and launch commands).
+# Expected test, mean over seeds 42 43 44 (result key `test`, no history masking): R@10 0.0296  N@10 0.0165  M@10 0.0125
+# Same checkpoints with history masking (`test_history_masked`, disclosed only): R@10 0.0315  N@10 0.0192  M@10 0.0154
+# Model hyperparameters not listed are the upstream defaults (baselines/adapters/mcd4sr/model.py::model_config).
+dataset: home
+seeds: "42 43 44"
+hidden_size: 64
+batch_size: 1024
+eval_batch_size: 512
+epochs: 300               # cap; every paper run stopped early (best epoch 89-138)
+stopping_step: 10
+select_mask_history: true  # the paper's runs early-stopped on history-masked validation NDCG@10; see the adapter README

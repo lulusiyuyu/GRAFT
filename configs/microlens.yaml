@@ -1,0 +1,21 @@
+# MicroLens-100K: row "MicroLens" of Table tab:hparams. Values from the stored config of the four
+# main-table checkpoints (seeds 42-45, research run microlens_aligned_20261110): the full model with the
+# three content-graph operations on, as on Amazon. MicroLens ships no fused text+image feature, so channel 2
+# (content graph and anchor) is the official VideoMAE video feature. Validation selected a smaller
+# label-smoothing mass and attraction weight than the shared Amazon values (0.2 / 1.0 lowered validation
+# NDCG@10 by 10.6%); alpha and the gate constant c are the shared values.
+include: base.yaml
+dataset: microlens100k
+user_inter_num_interval: "[0, inf)"   # the prepared files are already filtered
+item_inter_num_interval: "[0, inf)"
+eval_batch_size: 1024
+time_moe_experts: 1       # no absolute timestamps: plain FFN
+succ_weight: 0.2
+succ_temp: 0.2
+succ_k: 10
+label_smooth_eps: 0.05    # epsilon
+anchor_alpha: 1.0         # alpha
+attract_weight: 0.01      # lambda_attr
+focal_gamma: 3
+hidden_dropout_prob: 0.25
+learning_rate: 0.001

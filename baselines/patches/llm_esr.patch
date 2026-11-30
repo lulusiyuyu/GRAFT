@@ -1,0 +1,298 @@
+diff --git a/main.py b/main.py
+index 3cb1556..ad0b7ea 100644
+--- a/main.py
++++ b/main.py
+@@ -22,9 +22,10 @@ parser.add_argument("--model_name",
+                     type=str, 
+                     required=False,
+                     help="model name")
+-parser.add_argument("--dataset", 
+-                    default="yelp", 
+-                    choices=["yelp", "fashion", "beauty",],  # preprocess by myself
++parser.add_argument("--dataset",
++                    default="yelp",
++                    # unified GRAFT 2014 splits added (adapted via data/adapt_graft_2014.py):
++                    choices=["yelp", "fashion", "beauty", "toys", "games", "home", "sports", "microlens"],
+                     help="Choose the dataset")
+ parser.add_argument("--inter_file",
+                     default="inter",
+@@ -252,12 +253,33 @@ parser.add_argument('--num_workers',
+                     default=0,
+                     type=int,
+                     help='The number of workers in dataloader')
+-parser.add_argument("--log", 
++parser.add_argument("--log",
+                     default=False,
+                     action="store_true",
+                     help="whether create a new log file")
++parser.add_argument("--full_rank",
++                    default=False,
++                    action="store_true",
++                    help="UNIFIED PROTOCOL: full-rank LOO eval over ALL items (no 100 sampled "
++                         "negatives), matching GRAFT / RecBole mode=full. See "
++                         "trainers/sequence_trainer.py::eval. REQUIRED for apples-to-apples vs GRAFT.")
++
++parser.add_argument("--causal",
++                    default=False,
++                    action="store_true",
++                    help="FIX 2026-10-03: causal masks in the SASRec self-attention and the dual-view "
++                         "cross-attention (the release leaks the next item during seq-to-seq training)")
++parser.add_argument("--ce_loss",
++                    default=False,
++                    action="store_true",
++                    help="ADDED 2026-10-04: loss-sensitivity check (softmax CE over all items instead of BCE + 1 negative)")
++parser.add_argument("--no_anomaly",
++                    default=False,
++                    action="store_true",
++                    help="skip torch.autograd.set_detect_anomaly (debug-only; no effect on results)")
+ 
+-torch.autograd.set_detect_anomaly(True)
++if "--no_anomaly" not in __import__("sys").argv:
++    torch.autograd.set_detect_anomaly(True)
+ 
+ args = parser.parse_args()
+ set_seed(args.seed) # fix the random seed
+diff --git a/models/DualLLMSRS.py b/models/DualLLMSRS.py
+index 7989f35..de1b98d 100644
+--- a/models/DualLLMSRS.py
++++ b/models/DualLLMSRS.py
+@@ -43,8 +43,8 @@ class DualLLMGRU4Rec(GRU4Rec):
+         self.emb_dropout = torch.nn.Dropout(p=args.dropout_rate)
+ 
+         if self.use_cross_att:
+-            self.llm2id = Multi_CrossAttention(args.hidden_size, args.hidden_size, 2)
+-            self.id2llm = Multi_CrossAttention(args.hidden_size, args.hidden_size, 2)
++            self.llm2id = Multi_CrossAttention(args.hidden_size, args.hidden_size, 2, causal=getattr(args, "causal", False))
++            self.id2llm = Multi_CrossAttention(args.hidden_size, args.hidden_size, 2, causal=getattr(args, "causal", False))
+ 
+         if args.freeze: # freeze the llm embedding
+             self.freeze_modules = ["llm_item_emb"]
+@@ -124,8 +124,8 @@ class DualLLMSASRec(SASRec_seq):
+         self.emb_dropout = torch.nn.Dropout(p=args.dropout_rate)
+ 
+         if self.use_cross_att:
+-            self.llm2id = Multi_CrossAttention(args.hidden_size, args.hidden_size, 2)
+-            self.id2llm = Multi_CrossAttention(args.hidden_size, args.hidden_size, 2)
++            self.llm2id = Multi_CrossAttention(args.hidden_size, args.hidden_size, 2, causal=getattr(args, "causal", False))
++            self.id2llm = Multi_CrossAttention(args.hidden_size, args.hidden_size, 2, causal=getattr(args, "causal", False))
+ 
+         if args.freeze: # freeze the llm embedding
+             self.freeze_modules = ["llm_item_emb"]
+@@ -214,8 +214,8 @@ class DualLLMBert4Rec(Bert4Rec):
+         self.emb_dropout = torch.nn.Dropout(p=args.dropout_rate)
+ 
+         if self.use_cross_att:
+-            self.llm2id = Multi_CrossAttention(args.hidden_size, args.hidden_size, 2)
+-            self.id2llm = Multi_CrossAttention(args.hidden_size, args.hidden_size, 2)
++            self.llm2id = Multi_CrossAttention(args.hidden_size, args.hidden_size, 2, causal=getattr(args, "causal", False))
++            self.id2llm = Multi_CrossAttention(args.hidden_size, args.hidden_size, 2, causal=getattr(args, "causal", False))
+ 
+         if args.freeze: # freeze the llm embedding
+             self.freeze_modules = ["llm_item_emb"]
+diff --git a/models/LLMESR.py b/models/LLMESR.py
+index 05feb24..e0f111d 100644
+--- a/models/LLMESR.py
++++ b/models/LLMESR.py
+@@ -29,9 +29,23 @@ class LLMESR_SASRec(DualLLMSASRec):
+             self.beta = args.beta
+             self.reg = Contrastive_Loss2()
+ 
++        # ADDED 2026-10-04 (--ce_loss): loss-sensitivity check only, NOT the official objective.
++        # Replaces the seq-to-seq BCE with one sampled negative by softmax CE over the full catalogue
++        # at every non-padded position; the retrieval/self-distillation term is unchanged.
++        self.ce_loss = getattr(args, "ce_loss", False)
++
+         self._init_weights()
+ 
+ 
++    def _full_ce(self, seq, pos, positions):
++        feats = self.log2feats(seq, positions)                      # (B, L, 2h)
++        mask = pos > 0
++        all_emb = self._get_embedding(torch.arange(self.item_num + 1, device=seq.device))  # (N+1, 2h)
++        logits = feats[mask] @ all_emb.t()
++        logits[:, 0] = -1e9
++        return nn.functional.cross_entropy(logits, pos[mask].long())
++
++
+     def forward(self, 
+                 seq, 
+                 pos, 
+@@ -39,12 +53,19 @@ class LLMESR_SASRec(DualLLMSASRec):
+                 positions,
+                 **kwargs):
+         
+-        loss = super().forward(seq, pos, neg, positions, **kwargs)  # get the original loss
++        if self.ce_loss:
++            loss = self._full_ce(seq, pos, positions)
++        else:
++            loss = super().forward(seq, pos, neg, positions, **kwargs)  # get the original loss
+         
+         log_feats = self.log2feats(seq, positions)[:, -1, :]
+         sim_seq, sim_positions = kwargs["sim_seq"].view(-1, seq.shape[1]), kwargs["sim_positions"].view(-1, seq.shape[1])
+         sim_num = kwargs["sim_seq"].shape[1]
+-        sim_log_feats = self.log2feats(sim_seq, sim_positions)[:, -1, :]    # (bs*sim_num, hidden_size)
++        # MEMORY ONLY (2026-10-04): the similar-user features are detached right below, so computing
++        # them under no_grad gives identical values/gradients (same dropout RNG draws) but does not
++        # keep activations of bs*sim_num sequences alive.
++        with torch.no_grad():
++            sim_log_feats = self.log2feats(sim_seq, sim_positions)[:, -1, :]    # (bs*sim_num, hidden_size)
+         sim_log_feats = sim_log_feats.detach().view(seq.shape[0], sim_num, -1)  # (bs, sim_num, hidden_size)
+         sim_log_feats = torch.mean(sim_log_feats, dim=1)
+ 
+diff --git a/models/SASRec.py b/models/SASRec.py
+index a21397a..b7c3690 100644
+--- a/models/SASRec.py
++++ b/models/SASRec.py
+@@ -16,6 +16,9 @@ class SASRecBackbone(nn.Module):
+         super().__init__()
+ 
+         self.dev = device
++        # FIX (2026-10-03, --causal): the released code comments out the causal attn_mask
++        # below, so with the seq-to-seq loss position t attends to item t+1 = its own target.
++        self.causal = getattr(args, "causal", False)
+         self.attention_layernorms = torch.nn.ModuleList() # to be Q for self-attention
+         self.attention_layers = torch.nn.ModuleList()
+         self.forward_layernorms = torch.nn.ModuleList()
+@@ -51,8 +54,8 @@ class SASRecBackbone(nn.Module):
+         for i in range(len(self.attention_layers)):
+             seqs = torch.transpose(seqs, 0, 1)
+             Q = self.attention_layernorms[i](seqs)
+-            mha_outputs, _ = self.attention_layers[i](Q, seqs, seqs,)
+-                                                    #   attn_mask=attention_mask)
++            mha_outputs, _ = self.attention_layers[i](Q, seqs, seqs,
++                                                      attn_mask=attention_mask if self.causal else None)
+             seqs = Q + mha_outputs
+             seqs = torch.transpose(seqs, 0, 1)
+ 
+diff --git a/models/utils.py b/models/utils.py
+index dc024f8..6f03aa2 100644
+--- a/models/utils.py
++++ b/models/utils.py
+@@ -79,8 +79,9 @@ class Multi_CrossAttention(nn.Module):
+     """
+     forward时，第一个参数用于计算query，第二个参数用于计算key和value
+     """
+-    def __init__(self,hidden_size,all_head_size,head_num):
++    def __init__(self,hidden_size,all_head_size,head_num,causal=False):
+         super().__init__()
++        self.causal = causal  # FIX (2026-10-03, --causal): also block attention to later positions
+         self.hidden_size    = hidden_size       # 输入维度
+         self.all_head_size  = all_head_size     # 输出维度
+         self.num_heads      = head_num          # 注意头的数量
+@@ -122,6 +123,10 @@ class Multi_CrossAttention(nn.Module):
+ 
+         # attention_mask = attention_mask.eq(0)
+         attention_mask = (log_seqs == 0).unsqueeze(1).repeat(1, log_seqs.size(1), 1).unsqueeze(1)
++        if self.causal:
++            L = log_seqs.size(1)
++            future = torch.triu(torch.ones((L, L), dtype=torch.bool, device=log_seqs.device), diagonal=1)
++            attention_mask = attention_mask | future[None, None, :, :]
+ 
+         attention = CalculateAttention()(q_s,k_s,v_s,attention_mask)
+         # attention : [batch_size , seq_length , num_heads * h_size]
+diff --git a/trainers/sequence_trainer.py b/trainers/sequence_trainer.py
+index f6cae92..8611f7d 100644
+--- a/trainers/sequence_trainer.py
++++ b/trainers/sequence_trainer.py
+@@ -83,13 +83,36 @@ class SeqTrainer(Trainer):
+             
+             with torch.no_grad():
+ 
+-                inputs["item_indices"] = torch.cat([inputs["pos"].unsqueeze(1), inputs["neg"]], dim=1)
+-                pred_logits = -self.model.predict(**inputs)
+-
+-                per_pred_rank = torch.argsort(torch.argsort(pred_logits))[:, 0]
+-                pred_rank = torch.cat([pred_rank, per_pred_rank])
++                if getattr(self.args, "full_rank", False):
++                    # FULL-RANK LOO (matches GRAFT / RecBole mode=full): score the positive
++                    # against ALL items 1..item_num (no sampled negatives, no history mask -
++                    # RecBole's sequential full-rank also does not mask history). The rank of
++                    # the positive = #items scored strictly higher than it.
++                    all_items = torch.arange(1, self.item_num + 1, device=self.device)
++                    if hasattr(self.model, "log2feats") and hasattr(self.model, "_get_embedding") and "positions" in inputs:
++                        # MEMORY ONLY (2026-10-04): same scores as model.predict(seq, all items, positions)
++                        # (last-position feature . item embedding), without a (B, N, d) gather per batch.
++                        final_feat = self.model.log2feats(inputs["seq"], inputs["positions"])[:, -1, :]
++                        all_logits = final_feat @ self.model._get_embedding(all_items).t()
++                    else:
++                        inputs["item_indices"] = all_items.unsqueeze(0).expand(inputs["seq"].size(0), -1)
++                        all_logits = self.model.predict(**inputs)            # (B, item_num)
++                    pos = inputs["pos"]                                   # our item-id (1-based)
++                    pos_logit = all_logits.gather(1, (pos - 1).unsqueeze(1))  # col (pos-1) == item pos
++                    per_pred_rank = (all_logits > pos_logit).sum(dim=1)   # strict-greater rank
++                    self._ties = getattr(self, "_ties", 0) + int(((all_logits == pos_logit).sum(dim=1) > 1).sum())
++                    pred_rank = torch.cat([pred_rank, per_pred_rank.float()])
++                else:
++                    inputs["item_indices"] = torch.cat([inputs["pos"].unsqueeze(1), inputs["neg"]], dim=1)
++                    pred_logits = -self.model.predict(**inputs)
++
++                    per_pred_rank = torch.argsort(torch.argsort(pred_logits))[:, 0]
++                    pred_rank = torch.cat([pred_rank, per_pred_rank])
+ 
+         self.logger.info('')
++        # ADDED 2026-10-04: keep per-user ranks/targets (eval order = generator user order) for rank dumps
++        self._last_pred_rank = pred_rank.detach().cpu().numpy()
++        self._last_targets = target_items.detach().cpu().numpy()
+         res_dict = metric_report(pred_rank.detach().cpu().numpy())
+         res_len_dict = metric_len_report(pred_rank.detach().cpu().numpy(), seq_len.detach().cpu().numpy(), aug_len=self.args.aug_seq_len, args=self.args)
+         res_pop_dict = metric_pop_report(pred_rank.detach().cpu().numpy(), self.item_pop, target_items.detach().cpu().numpy(), args=self.args)
+diff --git a/utils/earlystop.py b/utils/earlystop.py
+index 5dc8724..95c1d36 100644
+--- a/utils/earlystop.py
++++ b/utils/earlystop.py
+@@ -35,7 +35,7 @@ class EarlyStopping():
+         self.best_score = None  # record the best score
+         self.best_epoch = 0 # record the best epoch
+         self.early_stop = False
+-        self.val_loss_min = np.Inf
++        self.val_loss_min = np.inf
+         self.delta = delta
+         self.path = os.path.join(path, "pytorch_model.bin")
+         self.trace_func = trace_func
+@@ -94,7 +94,7 @@ class EarlyStoppingNew():
+         self.best_score = None  # record the best score
+         self.best_epoch = 0 # record the best epoch
+         self.early_stop = False
+-        self.val_loss_min = np.Inf
++        self.val_loss_min = np.inf
+         self.delta = delta
+         self.path = os.path.join(path, "pytorch_model.bin")
+         self.trace_func = trace_func
+diff --git a/utils/utils.py b/utils/utils.py
+index 4b264be..2bf6e45 100644
+--- a/utils/utils.py
++++ b/utils/utils.py
+@@ -200,17 +200,22 @@ def random_neq(l, r, s=[]):    # 在l-r之间随机采样一个数，这个数
+ 
+ 
+ def metric_report(data_rank, topk=10):
+-
+-    NDCG, HT = 0, 0
+-    
+-    for rank in data_rank:
+-
+-        if rank < topk:
+-            NDCG += 1 / np.log2(rank + 2)
+-            HT += 1
+-
+-    return {'NDCG@10': NDCG / len(data_rank),
+-            'HR@10': HT / len(data_rank)}
++    # Extended for the unified GRAFT protocol: NDCG/MRR @ [5,10,20,50] over the full-rank
++    # positive ranks (data_rank = 0-based rank of the held-out item). NDCG@10 / HR@10 keys
++    # are preserved (watch_metric + legacy prints). With a single relevant item, NDCG@k =
++    # 1/log2(rank+2) when rank<k, IDCG=1; MRR = 1/(rank+1) for the top-ranked relevant item
++    # (here the only one). RecBole reports MRR@k = 1/(rank+1) if rank<k else 0 -> matches.
++    data_rank = np.asarray(data_rank)
++    n = len(data_rank)
++    out = {}
++    for k in (5, 10, 20, 50):
++        hit = data_rank < k
++        ndcg = (1.0 / np.log2(data_rank[hit] + 2)).sum() / n
++        mrr = (1.0 / (data_rank[hit] + 1)).sum() / n
++        out[f'NDCG@{k}'] = ndcg
++        out[f'MRR@{k}'] = mrr
++        out[f'HR@{k}'] = hit.sum() / n
++    return out
+ 
+ 
+ 
